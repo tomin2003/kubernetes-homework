@@ -1,0 +1,306 @@
+# Konténer alapú felhőplatformok - Megajánlott jegyes házi feladat
+
+**Neptun-kód:** SAXHSH
+
+## 1. Alkalmazás áttekintése
+
+A házi feladat célja egy kétszintű webalkalmazás megvalósítása és K8s klaszteren történő futtatása. A feladat során bemutatom a konténerizációt, a komponensek közötti kommunikációt, az erőforrások kezelését, az automatikus skálázást, a Podok helyreállítását, illetve a Helm segítségével történő telepítést és frissítést.
+
+Az alkalmazás három komponensből áll:
+
+- **NGINX frontend:** hivatalos NGINX konténer image, ami egy statikus HTML-oldalt szolgál ki, és reverse proxyként továbbítja az API-kéréseket a backendnek.
+- **Python backend:** Flask-alapú HTTP API, ami JSON-válaszokat ad és CPU-igényes számításokat végez.
+- **Terhelésgenerátor:** a backenddel azonos konténer imaget használó, különálló alkalmazás, ami párhuzamos HTTP-kérésekkel terheli a backendet.
+
+A telepítés a biztosított Kubernetes-klaszteren történik, a munkát a saját Neptun-kódom szerinti "saxhsh" nevű névtérben végzem.
+
+### HTTP-végpontok
+
+| Végpont | Funkció |
+| --- | --- |
+| `/` | HTML-oldal kiszolgálása |
+| `/api/message` | Üdvözlőüzenet JSON-formátumban |
+| `/api/info` | A backend példány hostneve és az alkalmazás verziója |
+| `/api/compute?seconds=5` | CPU-igényes számítás, legfeljebb 15 másodperces időtartammal |
+| `/health` | Állapotellenőrzés, működő alkalmazás esetén HTTP 200 |
+
+## 2. Architektúra
+
+```mermaid
+flowchart TD
+    C["Böngésző / HTTP-kliens"] --> NP
+    subgraph NS["saxhsh"]
+        NP["nginx-frontend Service (NodePort)"] --> N["NGINX frontend (1 replica)"]
+        NC["NGINX ConfigMap"] -.-> N
+        N --> S["python-backend Service (ClusterIP)"]
+        L["Terhelésgenerátor (1 replica)"] --> S
+        LC["load-generator-config ConfigMap"] -.-> L
+        S --> P["Python backend (2–5 replica)"]
+        H["HPA (50% CPU-célérték)"] -.-> P
+    end
+```
+
+A külső HTTP forgalom az NGINX NodePort Service-en keresztül érkezik a frontendhez. Az NGINX a backend ClusterIP Service DNS-nevét használja a kérések továbbításához. Ezt a Service-t éri el közvetlenül a terhelésgenerátor is.
+
+A backend kezdetben két replikával fut, amelyek számát a Horizontal Pod Autoscaler a terhelés függvényében kettő és öt között szabályozza. Az NGINX és a terhelésgenerátor 1-1 replikával indul.
+
+| Beállítás | Érték |
+| --- | --- |
+| Kubernetes-névtér | saxhsh |
+| Backend Service portja (RandomPort-1) | [TODO] |
+| Frontend NodePort (RandomPort-2) | [TODO] |
+| Backend konténerportja | 5000 |
+| NGINX konténerportja | 80 |
+| Helm release neve | `webapp` |
+
+## 3. Docker-konténer image készítése
+
+A Python alkalmazás hivatalos Python alap imageből épül fel. A Dockerfile telepíti a szükséges függőségeket, bemásolja a forráskódot és az alkalmazás indításához szükséges beállításokat tartalmazza.
+
+A backend és a terhelésgenerátor azonos konténer imaget használ. Az eltérő működést az `APP_MODE` környezeti változó határozza meg:
+
+| `APP_MODE` | Funkció |
+| --- | --- |
+| `server` | A Flask HTTP-kiszolgáló futtatása az 5000-es porton |
+| `load-generator` | HTTP-kérések folyamatos generálása a backend felé |
+
+Az NGINX komponenshez nem szükséges egyedi konténer imaget építeni, mivel a HTML-tartalom és a reverse proxy konfigurációja ConfigMapből kerül a konténerbe.
+
+### Build és közzététel
+
+A Python konténer image elkészítése:
+
+```bash
+docker build -t python-homework:1.0 ./python-app
+```
+
+A konténert a GitHub Container Registry-ben teszem közzé, így a GitHub repository-hoz is hozzá lehet rendelni.
+
+```bash
+docker login ghcr.io -u tomin2003
+
+docker tag python-homework:1.0 \
+  ghcr.io/tomin2003/python-homework:1.0
+
+docker push ghcr.io/tomin2003/python-homework:1.0
+```
+Az image publikus, így a K8s klaszter külön hitelesítés nélkül is le tudja tölteni.
+
+## 4. Kubernetes-telepítés YAML-manifesztekkel
+
+A Helm chart elkészítése előtt az alkalmazást önálló YAML-manifesztekkel telepítjük és ellenőrizzük.
+
+| Manifeszt | Kubernetes-erőforrás |
+| --- | --- |
+| `python-deployment.yaml` | Python backend Deployment |
+| `python-service.yaml` | Python backend ClusterIP Service |
+| `python-hpa.yaml` | Python backend HPA |
+| `nginx-deployment.yaml` | NGINX frontend Deployment |
+| `nginx-service.yaml` | NGINX frontend NodePort Service |
+| `nginx-configmap.yaml` | NGINX konfigurációja és HTML-tartalma |
+| `load-generator-deployment.yaml` | Terhelésgenerátor Deployment |
+| `load-generator-configmap.yaml` | Terhelésgenerátor konfigurációja |
+
+A backend rendelkezik readiness és liveness probe-bal, mindkettő a `/health` végpontot használja. A readiness probe azt vizsgálja, hogy a Pod képes-e forgalmat fogadni, a liveness probe pedig tartós működési hiba esetén a konténer újraindítását kezdeményezheti.
+
+A már létező saxhsh névtérben a telepítés a repository gyökeréből:
+
+```bash
+export NS="saxhsh"
+kubectl apply -f k8s/ -n "$NS"
+kubectl get all -n "$NS"
+```
+
+<!-- TODO: NS változó, klaszterelérés, tényleges Node IP és NodePort, elérési URL, ellenőrző parancsok. -->
+
+## 5. Terhelésgenerálás
+
+A terhelésgenerátor ismétlődően HTTP-kéréseket küld a Python backend `/api/compute` végpontjára. Egy kéréscsoporton belül több párhuzamos kérés is indítható. A kéréscsoport befejeződése után a generátor várakozik, majd megismétli a folyamatot. A válaszokat és a kommunikációs hibákat naplózza.
+
+A működési paramétereket a `load-generator-config` ConfigMap biztosítja:
+
+| Paraméter | Alapérték | Jelentés |
+| --- | --- | --- |
+| `BACKEND_URL` | `http://python-backend:RandomPort-1` | Backend Service címe |
+| `REQUEST_INTERVAL` | 1 | Kéréscsoportok közötti várakozás (s) |
+| `COMPUTE_DURATION` | 5 | Egy számítás időtartama (s) |
+| `CONCURRENT_REQUESTS` | 3 | Párhuzamos kérések száma |
+
+A ConfigMapből környezeti változóként átadott értékek nem frissülnek automatikusan a már futó konténerben, ezért módosítás esetén új Podot kell létrehozni, például a Deployment újraindításával:
+
+```bash
+kubectl apply -f k8s/load-generator-configmap.yaml -n "$NS"
+kubectl rollout restart deployment/python-load-generator -n "$NS"
+kubectl logs deployment/python-load-generator -n "$NS" --tail=20
+```
+
+### Terhelési kísérletek
+
+| Profil | Várt hatás | Tényleges beállítások és eredmény |
+| --- | --- | --- |
+| Alacsony | Alacsony CPU-kihasználtság | [TODO] |
+| Közepes | Növekvő CPU-kihasználtság | [TODO] |
+| Magas | Jelentős CPU-terhelés, felskálázás | [TODO] |
+
+## 6. Erőforrás-kezelés
+
+A feladatban előírt CPU- és memóriabeállítások:
+
+| Komponens | CPU request | CPU limit | Memória request | Memória limit |
+| --- | ---: | ---: | ---: | ---: |
+| Python backend | 100m | 500m | 128Mi | 256Mi |
+| NGINX frontend | 50m | 250m | 64Mi | 128Mi |
+| Terhelésgenerátor | 50m | 200m | 64Mi | 128Mi |
+
+A CPU- és memóriahasználat méréséhez:
+
+```bash
+kubectl top pods -n "$NS"
+kubectl top nodes
+```
+
+### Elméleti kérdések
+
+**Mi a különbség a CPU request és a CPU limit között?**
+
+A request a konténer ütemezésénél figyelembe vett CPU-igény, amely CPU-versenyhelyzetben az erőforrások elosztását is befolyásolja. A limit a felhasználható CPU-idő felső korlátja. A request nem azonos a tényleges CPU-fogyasztással. A 100m érték 0,1 logikai CPU-nak felel meg.
+
+**Mi történik, ha a konténer a CPU limitnél több CPU-időt igényel?**
+
+A kernel korlátozza a konténer CPU-időhöz jutását (CPU throttling). A számítás lassulhat, de a CPU-korlátozás önmagában nem eredményez konténerleállást.
+
+**Mi történik a memórialimit túllépésekor?**
+
+A memórialimit túllépése OOM-killhez vezethet. A Deployment által menedzselt Podban a konténer a restart policy alapján újraindulhat. A CPU-korlátozással ellentétben a memóriaigény nem kezelhető pusztán a végrehajtás lassításával.
+
+**Miért fontos a CPU request a HPA számára?**
+
+A CPU-kihasználtság százalékos értékéhez a HPA a CPU requesthez viszonyítja a tényleges használatot. Ha a szükséges request nincs megadva, az adott CPU-alapú kihasználtsági metrika nem számítható megfelelően.
+
+**Melyik komponens fogyasztja várhatóan a legtöbb CPU-t magas terhelésnél?**
+
+A Python backend, mert ott fut a CPU-intenzív számítás. A terhelésgenerátor elsősorban HTTP-kéréseket indít és válaszokra vár, az NGINX pedig a kéréseket továbbítja.
+
+## 7. Horizontal Pod Autoscaling (HPA)
+
+A `python-hpa` erőforrás az `autoscaling/v2` API-t használja, és a `python-backend` Deploymentet szabályozza.
+
+- Minimális replica count: 2.
+- Maximális replica count: 5.
+- Célzott átlagos CPU-kihasználtság: 50%.
+
+A HPA a CPU-használatot a CPU requesthez viszonyítja, nem a CPU limithez. A backend replikánkénti 100m CPU requestje mellett az 50%-os cél átlagosan 50m CPU-használatnak felel meg Podonként.
+
+A kívánt replikaszám közelítő számítása:
+
+```text
+ceil(aktuális replikaszám × mért CPU-kihasználtság / célérték)
+```
+
+A tényleges skálázási döntést a minimum- és maximumértékek, a tolerancia, a metrikák elérhetősége, valamint a stabilizációs szabályok is befolyásolják. A terhelés csökkentése után a leskálázás ezért nem azonnali.
+
+```bash
+kubectl get hpa -n "$NS" -w
+kubectl describe hpa python-hpa -n "$NS"
+kubectl top pods -n "$NS"
+```
+
+### A. Minimum replikaszám
+
+Alacsony terhelés mellett a backendnek két replikával kell futnia.
+
+<!-- TODO: mérési eredmény, képernyőkép. -->
+
+### B. Felskálázás
+
+Nagy terhelés hatására a HPA-nak növelnie kell a replikaszámot, legfeljebb ötig.
+
+<!-- TODO: mérési eredmény, képernyőkép. -->
+
+### C. Leskálázás
+
+A terhelés csökkentése vagy megszüntetése után a backendnek vissza kell térnie a két replikából álló állapothoz.
+
+<!-- TODO: mérési eredmény, képernyőkép. -->
+
+## 8. Hibatűrés és alkalmazásfrissítés
+
+### Podok helyreállítása
+
+A Deployment meghatározza az alkalmazás kívánt állapotát és kezeli a frissítéseket. A hozzá tartozó ReplicaSet feladata a kívánt számú Pod fenntartása. Amennyiben egy Podot törlünk, a ReplicaSet új példányt hoz létre helyette.
+
+A Service stabil hálózati végpontot biztosít a Podok előtt, így a klienseknek nem kell ismerniük az új példány IP-címét. A HPA a Deployment replikaszámát kezeli; egy Pod törlése önmagában nem változtatja meg ezt a kívánt replikaszámot. Több backendpéldány esetén a többi üzemkész Pod továbbra is képes kéréseket kiszolgálni. Az egyetlen NGINX Pod törlése esetén átmeneti kiesés lehetséges a pótpéldány elindulásáig.
+
+<!-- TODO: a Python és az NGINX Pod törlésének tényleges parancsai és eredményei. -->
+
+### NGINX-konfiguráció frissítése
+
+A frontend HTML-oldala ConfigMap segítségével konfigurálható, így módosításához nem kell új NGINX-konténer imaget építeni. A ConfigMap frissítésével, szükség esetén a Deployment újraindításával az új tartalom elérhetővé válik.
+
+<!-- TODO: a HTML módosítása, alkalmazás és eredmény. -->
+
+### Python alkalmazás frissítése
+
+A Python-alkalmazás frissítésének bemutatásához az 1.0 verzióhoz képest módosított üzenettel elkészül a 2.0 verzió. A Deployment image-hivatkozásának megváltoztatása gördülő frissítést (rolling update) eredményez, melynek során a régi Podokat új példányok váltják fel.
+
+<!-- TODO: build, push, rollout, eltérő üzenetek, alkalmazás elérhetőségének ellenőrzése. -->
+
+### Terhelésgenerátor konfigurációjának frissítése
+
+A ConfigMap egyik paraméterének módosítása és az alkalmazás újraindítása után megfigyelhető a megváltozott terhelés, illetve annak hatása a CPU-kihasználtságra és a HPA működésére.
+
+<!-- TODO: tényleges változtatás és eredmény. -->
+
+## 9. Helm
+
+A teljes alkalmazás erőforrásait a `helm/webapp/` könyvtárban található Helm chart foglalja össze. A release neve `webapp`, a chart neve a feladat szerint Neptun-kód + HW. A névtér egységesen a hallgató Neptun-kódja, nem külön `webapp` névtér.
+
+A `values.yaml` segítségével módosíthatók a konténer imagek, a replikaszámok, a Service-portok, az erőforrásigények és -korlátok, a HPA paraméterei, valamint a generált terhelés jellemzői.
+
+A `deploy.sh` szkript ellenőrzi a Helm rendelkezésre állását, a `helm upgrade --install` parancs segítségével telepíti vagy frissíti a release-t, végül megjeleníti annak állapotát. A telepítéshez a `--create-namespace` opció szolgál, ha a névtér még nem létezik és létrehozása engedélyezett.
+
+A Helm telepítése előtt a kézzel telepített nyolc alkalmazáserőforrást el kell távolítani, hogy ne legyen név- és tulajdonosi ütközés. A névteret és az esetleges egyéb erőforrásokat nem kell törölni.
+
+### Ellenőrzés, telepítés, frissítés és eltávolítás
+
+```bash
+helm lint ./helm/webapp
+helm template webapp ./helm/webapp --namespace "$NS"
+./deploy.sh
+helm list -n "$NS"
+helm status webapp -n "$NS"
+helm get values webapp -n "$NS"
+```
+
+A konfiguráció módosítása után a `./deploy.sh` ismételt futtatásával a release frissíthető. Eltávolítás:
+
+```bash
+helm uninstall webapp -n "$NS"
+```
+
+Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások törlődnek. A telepítéskor a `--create-namespace` opcióval létrehozott vagy előzetesen létező névtér nem törlődik automatikusan. Az alkalmazás így a telepítőszkript segítségével ismét telepíthető.
+
+<!-- TODO: a lint, render, telepítés, konfigurációfrissítés, uninstall és újratelepítés eredménye. -->
+
+## 10. Teszteredmények
+
+| # | Teszt | Elvárt eredmény | Bizonyíték |
+| ---: | --- | --- | --- |
+| 1 | Frontend elérése | Az NGINX kiszolgálja a HTML-oldalt | |
+| 2 | `/api/message` | JSON-válasz érkezik | |
+| 3 | Ismételt `/api/info` | Legalább két eltérő backend hostname | |
+| 4 | `/api/compute` | Számítás eredménye érkezik | |
+| 5 | Backend replikaszám | Legalább két backend Pod fut | |
+| 6 | Erőforrás-monitorozás | CPU- és memóriametrikák elérhetők | |
+| 7 | Terhelés növelése | A backend CPU-használata emelkedik | |
+| 8 | HPA felskálázása | Replikaszám nő, legfeljebb ötig | |
+| 9 | HPA leskálázása | A replikaszám visszaáll kettőre | |
+| 10 | Python Pod törlése | Új Pod jön létre | |
+| 11 | NGINX Pod törlése | Új Pod jön létre | |
+| 12 | ConfigMap frissítése | Az új konfiguráció érvényesül | |
+| 13 | Python image frissítése | Sikeres rolling update | |
+| 14 | Helm install | Az alkalmazás erőforrásai létrejönnek | |
+| 15 | Helm upgrade | A konfigurációváltozás érvényesül | |
+| 16 | Helm uninstall | A release erőforrásai törlődnek | |
+
+<!-- TODO: kitölteni a tényleges eredményekkel és a screenshots/ könyvtár képeivel. -->
