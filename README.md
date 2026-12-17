@@ -107,8 +107,8 @@ A már létező saxhsh névtérben a telepítés a repository gyökeréből:
 
 ```bash
 export NS="saxhsh"
-kubectl apply -f k8s/ -n "$NS"
-kubectl get all -n "$NS"
+kubectl apply -f k8s/ -n "saxhsh"
+kubectl get all -n "saxhsh"
 ```
 
 <!-- TODO: NS változó, klaszterelérés, tényleges Node IP és NodePort, elérési URL, ellenőrző parancsok. -->
@@ -129,9 +129,9 @@ A működési paramétereket a `load-generator-config` ConfigMap biztosítja:
 A ConfigMapből környezeti változóként átadott értékek nem frissülnek automatikusan a már futó konténerben, ezért módosítás esetén új Podot kell létrehozni, például a Deployment újraindításával:
 
 ```bash
-kubectl apply -f k8s/load-generator-configmap.yaml -n "$NS"
-kubectl rollout restart deployment/python-load-generator -n "$NS"
-kubectl logs deployment/python-load-generator -n "$NS" --tail=20
+kubectl apply -f k8s/load-generator-configmap.yaml -n "saxhsh"
+kubectl rollout restart deployment/python-load-generator -n "saxhsh"
+kubectl logs deployment/python-load-generator -n "saxhsh" --tail=20
 ```
 
 ### Terhelési kísérletek
@@ -155,7 +155,7 @@ A feladatban előírt CPU- és memóriabeállítások:
 A CPU- és memóriahasználat méréséhez:
 
 ```bash
-kubectl top pods -n "$NS"
+kubectl top pods -n "saxhsh"
 kubectl top nodes
 ```
 
@@ -200,9 +200,9 @@ ceil(aktuális replikaszám × mért CPU-kihasználtság / célérték)
 A tényleges skálázási döntést a minimum- és maximumértékek, a tolerancia, a metrikák elérhetősége, valamint a stabilizációs szabályok is befolyásolják. A terhelés csökkentése után a leskálázás ezért nem azonnali.
 
 ```bash
-kubectl get hpa -n "$NS" -w
-kubectl describe hpa python-hpa -n "$NS"
-kubectl top pods -n "$NS"
+kubectl get hpa -n "saxhsh" -w
+kubectl describe hpa python-hpa -n "saxhsh"
+kubectl top pods -n "saxhsh"
 ```
 
 ### A. Minimum replikaszám
@@ -265,17 +265,17 @@ A Helm telepítése előtt a kézzel telepített nyolc alkalmazáserőforrást e
 
 ```bash
 helm lint ./helm/webapp
-helm template webapp ./helm/webapp --namespace "$NS"
+helm template webapp ./helm/webapp --namespace "saxhsh"
 ./deploy.sh
-helm list -n "$NS"
-helm status webapp -n "$NS"
-helm get values webapp -n "$NS"
+helm list -n "saxhsh"
+helm status webapp -n "saxhsh"
+helm get values webapp -n "saxhsh"
 ```
 
 A konfiguráció módosítása után a `./deploy.sh` ismételt futtatásával a release frissíthető. Eltávolítás:
 
 ```bash
-helm uninstall webapp -n "$NS"
+helm uninstall webapp -n "saxhsh"
 ```
 
 Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások törlődnek. A telepítéskor a `--create-namespace` opcióval létrehozott vagy előzetesen létező névtér nem törlődik automatikusan. Az alkalmazás így a telepítőszkript segítségével ismét telepíthető.
