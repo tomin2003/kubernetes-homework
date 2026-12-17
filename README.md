@@ -12,7 +12,7 @@ Az alkalmazás három komponensből áll:
 - **Python backend:** Flask-alapú HTTP API, ami JSON-válaszokat ad és CPU-igényes számításokat végez.
 - **Terhelésgenerátor:** a backenddel azonos konténer imaget használó, különálló alkalmazás, ami párhuzamos HTTP-kérésekkel terheli a backendet.
 
-A telepítés a biztosított Kubernetes-klaszteren történik, a munkát a saját Neptun-kódom szerinti "saxhsh" nevű névtérben végzem.
+A feladat megvalósítását eredetileg a  biztosított jump Kubernetes-klaszteren kezdtem meg. A worker node-ok CPU request foglaltsága a többi hallgató munkája miatt azonban elérte a 99%-ot, ezért a feladatban előírt erőforrásigényekkel rendelkező Podok nem voltak ütemezhetők. Élve a feladatkiírásban is szereplő alternatívával, a további megvalósítást saját K3s klaszteren végzem. A munkához a saját Neptun-kódom szerinti `saxhsh` névteret használom.
 
 ### HTTP-végpontok
 
