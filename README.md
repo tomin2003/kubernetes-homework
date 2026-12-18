@@ -303,7 +303,44 @@ A Deployment meghatározza az alkalmazás kívánt állapotát és kezeli a fris
 
 A Service stabil hálózati végpontot biztosít a Podok előtt, így a klienseknek nem kell ismerniük az új példány IP-címét. A HPA a Deployment replikaszámát kezeli; egy Pod törlése önmagában nem változtatja meg ezt a kívánt replikaszámot. Több backendpéldány esetén a többi üzemkész Pod továbbra is képes kéréseket kiszolgálni. Az egyetlen NGINX Pod törlése esetén átmeneti kiesés lehetséges a pótpéldány elindulásáig.
 
-<!-- TODO: a Python és az NGINX Pod törlésének tényleges parancsai és eredményei. -->
+#### Python backend Pod törlése
+
+```bash
+kubectl get pods -n saxhsh -l app=python-backend -w
+```
+
+Egy másik terminálban:
+
+```bash
+kubectl delete pod python-backend-747cc5dc66-q72cq -n saxhsh
+curl http://10.254.2.85:32011/api/info
+```
+
+A Pod törlése után a ReplicaSet automatikusan létrehozott egy új, `rd8jc` végződésű Podot, amely körülbelül 4 másodperc alatt üzemkész állapotba került.
+
+Az API-kérések sikeresek maradtak a helyreállítási kísérlet során. Az új Pod az üzemkész állapot elérése után szintén részt vett a kérések kiszolgálásában.
+
+![Python backend helyreállítása](screenshots/f10.png)
+
+#### NGINX frontend Pod törlése
+
+```bash
+kubectl get pods -n saxhsh -l app=nginx-frontend -w
+```
+
+Egy másik terminálban:
+
+```bash
+kubectl delete pod nginx-frontend-596c6bb4bb-rx7kf -n saxhsh
+
+curl http://10.254.2.85:32011/
+```
+
+Az NGINX Pod törlése után a ReplicaSet automatikusan létrehozott egy új, `lbpjj` végződésű Podot, amely körülbelül 3 másodperc alatt üzemkész állapotba került.
+
+A helyreállítást követően a frontend ismét elérhetővé vált a NodePorton keresztül, és sikeresen kiszolgálta a HTML-oldalt.
+
+![NGINX frontend helyreállítása](screenshots/f11.png)
 
 ### NGINX-konfiguráció frissítése
 
@@ -367,8 +404,8 @@ Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások t
 | 7 | Terhelés növelése | A backend CPU-használata emelkedik | ![Közepes terhelés](screenshots/f7.png) |
 | 8 | HPA felskálázása | Replikaszám nő, legfeljebb ötig | ![Magas terhelés](screenshots/f8.png) |
 | 9 | HPA leskálázása | A replikaszám visszaáll kettőre | ![HPA leskálázása](screenshots/f9.png) |
-| 10 | Python Pod törlése | Új Pod jön létre | |
-| 11 | NGINX Pod törlése | Új Pod jön létre | |
+| 10 | Python Pod törlése | Új Pod jön létre | ![Python backend helyreállítása](screenshots/f10.png) |
+| 11 | NGINX Pod törlése | Új Pod jön létre | ![NGINX frontend helyreállítása](screenshots/f11.png) |
 | 12 | ConfigMap frissítése | Az új konfiguráció érvényesül | |
 | 13 | Python image frissítése | Sikeres rolling update | |
 | 14 | Helm install | Az alkalmazás erőforrásai létrejönnek | |
