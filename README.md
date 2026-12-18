@@ -427,26 +427,89 @@ A `deploy.sh` szkript ellenőrzi a Helm rendelkezésre állását, a `helm upgra
 
 A Helm telepítése előtt a kézzel telepített nyolc alkalmazáserőforrást el kell távolítani, hogy ne legyen név- és tulajdonosi ütközés. A névteret és az esetleges egyéb erőforrásokat nem kell törölni.
 
-### Ellenőrzés, telepítés, frissítés és eltávolítás
+### A. A chart ellenőrzése
+
+A Helm chart ellenőrzését a klaszteren rendelkezésre álló Helm v4.3.0 verzióval végeztem.
 
 ```bash
 helm lint ./helm/webapp
-helm template webapp ./helm/webapp --namespace "saxhsh"
-./deploy.sh
-helm list -n "saxhsh"
-helm status webapp -n "saxhsh"
-helm get values webapp -n "saxhsh"
+
+helm template webapp ./helm/webapp -n saxhsh \
+  | kubectl apply --dry-run=server -n saxhsh -f -
 ```
 
-A konfiguráció módosítása után a `./deploy.sh` ismételt futtatásával a release frissíthető. Eltávolítás:
+A lint ellenőrzés hibamentesen lefutott, a generált Kubernetes-manifeszteket pedig mind a nyolc erőforrás esetén sikeresen validálta a Kubernetes API-szerver.
+
+### B. Telepítés
+
+A korábban manuálisan telepített alkalmazáserőforrások eltávolítása után a Helm chartot a telepítőszkripttel telepítettem:
 
 ```bash
-helm uninstall webapp -n "saxhsh"
+kubectl delete -f k8s/ -n saxhsh
+./deploy.sh
+
+helm list -n saxhsh
+kubectl get pods,svc,hpa,configmap -n saxhsh
 ```
 
-Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások törlődnek. A telepítéskor a `--create-namespace` opcióval létrehozott vagy előzetesen létező névtér nem törlődik automatikusan. Az alkalmazás így a telepítőszkript segítségével ismét telepíthető.
+A `webapp` release sikeresen települt, és az alkalmazás működését a backend API elérésével is ellenőriztem:
 
-<!-- TODO: a lint, render, telepítés, konfigurációfrissítés, uninstall és újratelepítés eredménye. -->
+```bash
+curl http://10.254.2.85:32011/api/info
+```
+
+A válaszban a backend Pod neve és az alkalmazás `1.0` verziószáma jelent meg.
+
+![Helm telepítés](screenshots/f14.png)
+
+### C. Frissítés
+
+A Helm release frissítése során a Python-alkalmazás konténerképének verzióját `2.0`-ra módosítom, valamint a terhelésgenerátor replikaszámát nullára állítom.
+
+```bash
+helm upgrade webapp ./helm/webapp \
+  -n saxhsh \
+  --set python.image.tag=2.0 \
+  --set loadGenerator.replicas=0
+
+kubectl rollout status deployment/python-backend -n saxhsh
+
+helm history webapp -n saxhsh
+helm get values webapp -n saxhsh
+
+kubectl get pods -n saxhsh
+
+curl http://10.254.2.85:32011/api/message
+curl http://10.254.2.85:32011/api/info
+```
+
+<!-- TODO: A frissítés eredménye és képernyőképe. -->
+
+### D. Eltávolítás
+
+```bash
+helm uninstall webapp -n saxhsh
+
+helm list -n saxhsh
+kubectl get all,configmap -n saxhsh
+```
+
+Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások törlődnek, a névtér azonban megmarad.
+
+<!-- TODO: Az eltávolítás eredménye és képernyőképe. -->
+
+### E. Újratelepítés
+
+Az alkalmazás a telepítőszkript ismételt futtatásával újratelepíthető az alapértelmezett konfigurációval:
+
+```bash
+./deploy.sh
+kubectl rollout status deployment/python-backend -n saxhsh
+kubectl get pods,svc,hpa -n saxhsh
+curl http://10.254.2.85:32011/api/info
+```
+
+<!-- TODO: Az újratelepítés eredménye. -->
 
 ## 10. Teszteredmények
 
@@ -464,8 +527,8 @@ Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások t
 | 10 | Python Pod törlése | Új Pod jön létre | ![Python backend helyreállítása](screenshots/f10.png) |
 | 11 | NGINX Pod törlése | Új Pod jön létre | ![NGINX frontend helyreállítása](screenshots/f11.png) |
 | 12 | ConfigMap frissítése | Az új konfiguráció érvényesül | ![NGINX ConfigMap frissítése](screenshots/f12.png) |
-| 13 | Python image frissítése | Sikeres rolling update | |
-| 14 | Helm install | Az alkalmazás erőforrásai létrejönnek | |
+| 13 | Python image frissítése | Sikeres rolling update | ![Python alkalmazás gördülő frissítése](screenshots/f13.png) |
+| 14 | Helm install | Az alkalmazás erőforrásai létrejönnek | ![Helm telepítés](screenshots/f14.png) |
 | 15 | Helm upgrade | A konfigurációváltozás érvényesül | |
 | 16 | Helm uninstall | A release erőforrásai törlődnek | |
 
