@@ -344,7 +344,7 @@ A helyreállítást követően a frontend ismét elérhetővé vált a NodePorto
 
 ### NGINX-konfiguráció frissítése
 
-A frontend HTML-oldala ConfigMap segítségével konfigurálható, így módosításához nem kell új NGINX konténer imaget építeni.
+A frontend HTML-oldala ConfigMap segítségével konfigur![NGINX ConfigMap frissítése](screenshots/f12.png)álható, így módosításához nem kell új NGINX konténer imaget építeni.
 
 A kísérlet során módosítottam az `nginx/index.html` fájlban szereplő címsort, és egy új bekezdést helyeztem el az oldalon. Ezután újrageneráltam a ConfigMap YAML-manifesztjét.
 
@@ -368,15 +368,54 @@ Az új Pod létrejötte után a módosított HTML-oldal elérhetővé vált, mik
 
 ### Python alkalmazás frissítése
 
-A Python-alkalmazás frissítésének bemutatásához az 1.0 verzióhoz képest módosított üzenettel elkészül a 2.0 verzió. A Deployment image-hivatkozásának megváltoztatása gördülő frissítést (rolling update) eredményez, melynek során a régi Podokat új példányok váltják fel.
+A Python alkalmazás `app.py` fájljában módosítottam a verziószámot és az üdvözlőüzenetet:
 
-<!-- TODO: build, push, rollout, eltérő üzenetek, alkalmazás elérhetőségének ellenőrzése. -->
+```python
+VERSION = "2.0"
+MESSAGE = "Hello from Python 2.0!"
+```
+
+Ezután elkészítettem és közzétettem az új konténer imaget:
+
+```bash
+docker build -t ghcr.io/tomin2003/python-homework:2.0 ./python-app
+docker push ghcr.io/tomin2003/python-homework:2.0
+```
+
+A backend Deployment frissítése:
+
+```bash
+kubectl set image deployment/python-backend \
+  python-backend=ghcr.io/tomin2003/python-homework:2.0 \
+  -n saxhsh
+
+kubectl rollout status deployment/python-backend -n saxhsh
+```
+
+A gördülő frissítés során a Deployment új ReplicaSetet hozott létre. Az új Podok fokozatosan vették át a régi példányok helyét.
+
+Az API-végpontok ellenőrzése:
+
+```bash
+curl http://10.254.2.85:32011/api/message
+curl http://10.254.2.85:32011/api/info
+```
+
+A frissítés sikeres volt: az API az új üdvözlőüzenetet és a 2.0 verziószámot adta vissza.
+
+![Python alkalmazás gördülő frissítése](screenshots/f13.png)
 
 ### Terhelésgenerátor konfigurációjának frissítése
 
-A ConfigMap egyik paraméterének módosítása és az alkalmazás újraindítása után megfigyelhető a megváltozott terhelés, illetve annak hatása a CPU-kihasználtságra és a HPA működésére.
+A terhelésgenerátor konfigurációjának módosítását az 5. fejezetben bemutatott terhelési kísérletek során végeztem el.
 
-<!-- TODO: tényleges változtatás és eredmény. -->
+A `load-generator-config` ConfigMap paramétereit a `kubectl patch` paranccsal módosítottam, majd a Deploymentet újraindítottam, hogy az új környezeti változók érvényesüljenek.
+
+A változtatás hatása a backend CPU-kihasználtságában is megfigyelhető volt: alacsony terhelés mellett 4%, közepes terhelés mellett 158%, magas terhelés mellett pedig 378% volt a HPA által mért kihasználtság.
+
+A konfiguráció módosításához nem volt szükség új konténer image készítésére.
+
+A részletes parancsok és mérési eredmények az 5. fejezetben, a HPA viselkedése pedig a 7. fejezetben található.
 
 ## 9. Helm
 
