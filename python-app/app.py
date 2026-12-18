@@ -10,8 +10,8 @@ from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-VERSION = "1.0"
-MESSAGE = "Hello from Python!"
+VERSION = "2.0"
+MESSAGE = "Hello from Python 2.0!"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
