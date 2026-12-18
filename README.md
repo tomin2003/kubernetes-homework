@@ -220,7 +220,7 @@ kubectl top pods -n "saxhsh"
 
 Alacsony terhelés mellett a backendnek két replikával kell futnia.
 
-<!-- TODO: mérési eredmény, képernyőkép. -->
+Terhelésgenerálás nélkül a backend Podok CPU-használata egyenként 1m, a HPA által mért átlagos kihasználtság 1%. A replikaszám a beállított minimumon, azaz kettőn marad.
 
 ### B. Felskálázás
 
@@ -302,7 +302,7 @@ Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások t
 | 3 | Ismételt `/api/info` | Legalább két eltérő backend hostname | ![Backend hostnevek](screenshots/f3.png) |
 | 4 | `/api/compute` | Számítás eredménye érkezik | ![Prímszámítás](screenshots/f4.png) |
 | 5 | Backend replikaszám | Legalább két backend Pod fut | ![Backend replikák](screenshots/f5.png) |
-| 6 | Erőforrás-monitorozás | CPU- és memóriametrikák elérhetők | |
+| 6 | Erőforrás-monitorozás | CPU- és memóriametrikák elérhetők | ![Erőforrás-használat](screenshots/f6.png) |
 | 7 | Terhelés növelése | A backend CPU-használata emelkedik | |
 | 8 | HPA felskálázása | Replikaszám nő, legfeljebb ötig | |
 | 9 | HPA leskálázása | A replikaszám visszaáll kettőre | |
