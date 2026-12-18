@@ -289,7 +289,7 @@ Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások t
 | 2 | `/api/message` | JSON-válasz érkezik | |
 | 3 | Ismételt `/api/info` | Legalább két eltérő backend hostname | |
 | 4 | `/api/compute` | Számítás eredménye érkezik | |
-| 5 | Backend replikaszám | Legalább két backend Pod fut | |
+| 5 | Backend replikaszám | Legalább két backend Pod fut | ![Backend replikák](screenshots/f5.png) |
 | 6 | Erőforrás-monitorozás | CPU- és memóriametrikák elérhetők | |
 | 7 | Terhelés növelése | A backend CPU-használata emelkedik | |
 | 8 | HPA felskálázása | Replikaszám nő, legfeljebb ötig | |
