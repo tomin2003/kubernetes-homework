@@ -110,7 +110,19 @@ kubectl apply -f k8s/ -n "saxhsh"
 kubectl get all -n "saxhsh"
 ```
 
-<!-- TODO: NS változó, klaszterelérés, tényleges Node IP és NodePort, elérési URL, ellenőrző parancsok. -->
+### A frontend elérése SSH tunnelen keresztül
+
+A klaszter node-jai közvetlenül nem érhetők el a lokális gépről, ezért a jump hoston keresztül SSH port forwardingot használok:
+
+```bash
+ssh -i ./kulcs.pem -N -L 127.0.0.1:8088:10.254.2.85:32011 kube@130.127.132.205
+```
+
+A tunnel a lokális gép 8088-as portját a Kubernetes node 32011-es NodePortjára továbbítja.
+
+A frontend a tunnel fennállása alatt a böngészőből az alábbi címen érhető el:
+
+http://localhost:8088
 
 ## 5. Terhelésgenerálás
 
@@ -120,7 +132,7 @@ A működési paramétereket a `load-generator-config` ConfigMap biztosítja:
 
 | Paraméter | Alapérték | Jelentés |
 | --- | --- | --- |
-| `BACKEND_URL` | `http://python-backend:RandomPort-1` | Backend Service címe |
+| `BACKEND_URL` | `http://python-backend:8081` | Backend Service címe |
 | `REQUEST_INTERVAL` | 1 | Kéréscsoportok közötti várakozás (s) |
 | `COMPUTE_DURATION` | 5 | Egy számítás időtartama (s) |
 | `CONCURRENT_REQUESTS` | 3 | Párhuzamos kérések száma |
@@ -285,10 +297,10 @@ Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások t
 
 | # | Teszt | Elvárt eredmény | Bizonyíték |
 | ---: | --- | --- | --- |
-| 1 | Frontend elérése | Az NGINX kiszolgálja a HTML-oldalt | |
-| 2 | `/api/message` | JSON-válasz érkezik | |
-| 3 | Ismételt `/api/info` | Legalább két eltérő backend hostname | |
-| 4 | `/api/compute` | Számítás eredménye érkezik | |
+| 1 | Frontend elérése | Az NGINX kiszolgálja a HTML-oldalt | ![Frontend](screenshots/f1.png) |
+| 2 | `/api/message` | JSON-válasz érkezik | ![JSON-válasz](screenshots/f2.png) |
+| 3 | Ismételt `/api/info` | Legalább két eltérő backend hostname | ![Backend hostnevek](screenshots/f3.png) |
+| 4 | `/api/compute` | Számítás eredménye érkezik | ![Prímszámítás](screenshots/f4.png) |
 | 5 | Backend replikaszám | Legalább két backend Pod fut | ![Backend replikák](screenshots/f5.png) |
 | 6 | Erőforrás-monitorozás | CPU- és memóriametrikák elérhetők | |
 | 7 | Terhelés növelése | A backend CPU-használata emelkedik | |
