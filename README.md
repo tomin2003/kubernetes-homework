@@ -12,7 +12,7 @@ Az alkalmazás három komponensből áll:
 - **Python backend:** Flask-alapú HTTP API, ami JSON-válaszokat ad és CPU-igényes számításokat végez.
 - **Terhelésgenerátor:** a backenddel azonos konténer imaget használó, különálló alkalmazás, ami párhuzamos HTTP-kérésekkel terheli a backendet.
 
-A feladat megvalósítását eredetileg a  biztosított jump Kubernetes-klaszteren kezdtem meg. A worker node-ok CPU request foglaltsága a többi hallgató munkája miatt azonban elérte a 99%-ot, ezért a feladatban előírt erőforrásigényekkel rendelkező Podok nem voltak ütemezhetők. Élve a feladatkiírásban is szereplő alternatívával, a további megvalósítást saját K3s klaszteren végzem. A munkához a saját Neptun-kódom szerinti `saxhsh` névteret használom.
+A feladat megoldását a december 18-án indított új klaszteren folytatom, mivel a korábbi klaszter worker node-jain a CPU requestek foglaltsága elérte a 99%-ot. A munkát a saját Neptun-kódom szerinti `saxhsh` névtérben végzem.
 
 ### HTTP-végpontok
 
@@ -304,3 +304,7 @@ Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások t
 | 16 | Helm uninstall | A release erőforrásai törlődnek | |
 
 <!-- TODO: kitölteni a tényleges eredményekkel és a screenshots/ könyvtár képeivel. -->
+
+## 11. AI Disclaimer
+
+A `README.md` keretszerkezetének kialakításához mesterséges intelligenciát vettem igénybe. Az elméleti kérdésekre adott válaszokat, a műszaki döntéseket és a `.yaml` leírófájlok tartalmát önállóan készítettem el.
