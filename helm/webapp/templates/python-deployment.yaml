@@ -4,7 +4,9 @@ metadata:
   name: python-backend
   namespace: {{ .Release.Namespace }}
 spec:
+  {{- if .Release.IsInstall }}
   replicas: {{ .Values.python.replicas }}
+  {{- end }}
   selector:
     matchLabels:
       app: python-backend
