@@ -344,9 +344,27 @@ A helyreállítást követően a frontend ismét elérhetővé vált a NodePorto
 
 ### NGINX-konfiguráció frissítése
 
-A frontend HTML-oldala ConfigMap segítségével konfigurálható, így módosításához nem kell új NGINX-konténer imaget építeni. A ConfigMap frissítésével, szükség esetén a Deployment újraindításával az új tartalom elérhetővé válik.
+A frontend HTML-oldala ConfigMap segítségével konfigurálható, így módosításához nem kell új NGINX konténer imaget építeni.
 
-<!-- TODO: a HTML módosítása, alkalmazás és eredmény. -->
+A kísérlet során módosítottam az `nginx/index.html` fájlban szereplő címsort, és egy új bekezdést helyeztem el az oldalon. Ezután újrageneráltam a ConfigMap YAML-manifesztjét.
+
+```bash
+kubectl create configmap nginx-config \
+  --from-file=index.html=nginx/index.html \
+  --from-file=nginx.conf=nginx/nginx.conf \
+  -n saxhsh \
+  --dry-run=client -o yaml > k8s/nginx-configmap.yaml
+
+kubectl apply -f k8s/nginx-configmap.yaml
+kubectl rollout restart deployment/nginx-frontend -n saxhsh
+kubectl rollout status deployment/nginx-frontend -n saxhsh
+```
+
+Mivel a ConfigMap fájljai `subPath` segítségével vannak mountolva a konténerbe, a módosított konfiguráció érvényesítéséhez szükséges a Deployment újraindítása.
+
+Az új Pod létrejötte után a módosított HTML-oldal elérhetővé vált, miközben az NGINX image változatlan maradt.
+
+![NGINX ConfigMap frissítése](screenshots/f12.png)
 
 ### Python alkalmazás frissítése
 
@@ -406,7 +424,7 @@ Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások t
 | 9 | HPA leskálázása | A replikaszám visszaáll kettőre | ![HPA leskálázása](screenshots/f9.png) |
 | 10 | Python Pod törlése | Új Pod jön létre | ![Python backend helyreállítása](screenshots/f10.png) |
 | 11 | NGINX Pod törlése | Új Pod jön létre | ![NGINX frontend helyreállítása](screenshots/f11.png) |
-| 12 | ConfigMap frissítése | Az új konfiguráció érvényesül | |
+| 12 | ConfigMap frissítése | Az új konfiguráció érvényesül | ![NGINX ConfigMap frissítése](screenshots/f12.png) |
 | 13 | Python image frissítése | Sikeres rolling update | |
 | 14 | Helm install | Az alkalmazás erőforrásai létrejönnek | |
 | 15 | Helm upgrade | A konfigurációváltozás érvényesül | |
