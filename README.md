@@ -1,4 +1,4 @@
-# Konténer alapú felhőplatformok - Megajánlott jegyes házi feladat
+# Konténeralapú felhőplatformok - Megajánlott jegyes házi feladat
 
 **Neptun-kód:** SAXHSH
 
@@ -149,9 +149,58 @@ kubectl logs deployment/python-load-generator -n "saxhsh" --tail=20
 
 | Profil | Várt hatás | Tényleges beállítások és eredmény |
 | --- | --- | --- |
-| Alacsony | Alacsony CPU-kihasználtság | [TODO] |
-| Közepes | Növekvő CPU-kihasználtság | [TODO] |
-| Magas | Jelentős CPU-terhelés, felskálázás | [TODO] |
+| Alacsony | Alacsony CPU-kihasználtság | 10 s intervallum, 0,1 s számítás, 1 párhuzamos kérés. HPA: 4%, 2 replika. |
+| Közepes | Növekvő CPU-kihasználtság | 1 s intervallum, 5 s számítás, 3 párhuzamos kérés. HPA: 158%, 5 replika. |
+| Magas | Jelentős CPU-terhelés, felskálázás | 1 s intervallum, 10 s számítás, 10 párhuzamos kérés. HPA: 378%, 5 replika. |
+
+#### Alacsony terhelés
+
+Az alacsony terheléshez a ConfigMap értékeit ideiglenesen módosítom, az eredeti yaml manifest változatlanul hagyásával:
+
+```bash
+kubectl patch configmap load-generator-config -n saxhsh --type merge \
+  -p '{"data":{"REQUEST_INTERVAL":"10","COMPUTE_DURATION":"0.1","CONCURRENT_REQUESTS":"1"}}'
+
+kubectl rollout restart deployment/python-load-generator -n saxhsh
+
+watch -n 5 'kubectl top pods -n saxhsh; echo; kubectl get hpa -n saxhsh'
+```
+
+Alacsony terhelés mellett a backend Podok CPU-használata 1m és 7m, memóriahasználatuk egyenként 27Mi. A HPA által mért átlagos CPU-kihasználtság 4%, ami jóval a beállított 50%-os célérték alatt van. A replikaszám a beállított minimumon, azaz kettőn stabilizálódott.
+
+![Alacsony terhelés](screenshots/low-load.png)
+
+#### Közepes terhelés
+
+A ConfigMap eredeti értékeinek visszaállításával növelem a terhelést.
+
+```bash
+kubectl apply -f k8s/load-generator-configmap.yaml
+kubectl rollout restart deployment/python-load-generator -n saxhsh
+
+watch -n 5 'kubectl top pods -n saxhsh; echo; kubectl get hpa -n saxhsh'
+```
+
+A backend Podok CPU-használata 136–226m közé emelkedett, a HPA által mért átlagos CPU-kihasználtság 158%. A terhelés növekedésére reagálva a HPA a replikaszámot kettőről ötre növelte.
+
+![Közepes terhelés](screenshots/f7.png)
+
+#### Magas terhelés
+
+```bash
+kubectl patch configmap load-generator-config -n saxhsh --type merge \
+  -p '{"data":{"REQUEST_INTERVAL":"1","COMPUTE_DURATION":"10","CONCURRENT_REQUESTS":"10"}}'
+
+kubectl rollout restart deployment/python-load-generator -n saxhsh
+
+watch -n 5 'kubectl top pods -n saxhsh; echo; kubectl get hpa -n saxhsh'
+```
+
+Magas terhelés mellett a backend Podok CPU-használata 136–476m között alakult. A HPA által mért átlagos CPU-kihasználtság 378%-ra emelkedett. Egyes Podok CPU-használata megközelítette az 500m CPU limitet.
+
+Annak ellenére, hogy a CPU-kihasználtság jelentősen meghaladta az 50%-os célértéket, a replikaszám a beállított felső korlát miatt öt maradt.
+
+![Magas terhelés](screenshots/f8.png)
 
 ## 6. Erőforrás-kezelés
 
@@ -218,21 +267,33 @@ kubectl top pods -n "saxhsh"
 
 ### A. Minimum replikaszám
 
-Alacsony terhelés mellett a backendnek két replikával kell futnia.
-
 Terhelésgenerálás nélkül a backend Podok CPU-használata egyenként 1m, a HPA által mért átlagos kihasználtság 1%. A replikaszám a beállított minimumon, azaz kettőn marad.
+
+![Minimum replikaszám](screenshots/f6.png)
 
 ### B. Felskálázás
 
-Nagy terhelés hatására a HPA-nak növelnie kell a replikaszámot, legfeljebb ötig.
+A terhelés növelésével a HPA automatikusan növelte a backend replikaszámát kettőről ötre.
 
-<!-- TODO: mérési eredmény, képernyőkép. -->
+Közepes terhelés mellett az átlagos CPU-kihasználtság 158%, magas terhelés mellett pedig 378% volt. A replikaszám egyik esetben sem haladta meg a beállított ötös felső korlátot.
+
+![HPA felskálázása](screenshots/f8.png)
 
 ### C. Leskálázás
 
-A terhelés csökkentése vagy megszüntetése után a backendnek vissza kell térnie a két replikából álló állapothoz.
+A terhelésgenerátor leállításához annak replikaszámát nullára állítom:
 
-<!-- TODO: mérési eredmény, képernyőkép. -->
+```bash
+kubectl scale deployment python-load-generator --replicas=0 -n saxhsh
+
+watch -n 5 'kubectl top pods -n saxhsh; echo; kubectl get hpa -n saxhsh'
+```
+
+A terhelés megszüntetése után a backend CPU-kihasználtsága 1%-ra csökkent. A HPA a stabilizációs idő elteltével automatikusan visszaállította a replikaszámot ötről kettőre.
+
+A két megmaradt backend Pod CPU-használata egyenként 1m, memóriahasználatuk 27Mi.
+
+![HPA leskálázása](screenshots/f9.png)
 
 ## 8. Hibatűrés és alkalmazásfrissítés
 
@@ -303,9 +364,9 @@ Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások t
 | 4 | `/api/compute` | Számítás eredménye érkezik | ![Prímszámítás](screenshots/f4.png) |
 | 5 | Backend replikaszám | Legalább két backend Pod fut | ![Backend replikák](screenshots/f5.png) |
 | 6 | Erőforrás-monitorozás | CPU- és memóriametrikák elérhetők | ![Erőforrás-használat](screenshots/f6.png) |
-| 7 | Terhelés növelése | A backend CPU-használata emelkedik | |
-| 8 | HPA felskálázása | Replikaszám nő, legfeljebb ötig | |
-| 9 | HPA leskálázása | A replikaszám visszaáll kettőre | |
+| 7 | Terhelés növelése | A backend CPU-használata emelkedik | ![Közepes terhelés](screenshots/f7.png) |
+| 8 | HPA felskálázása | Replikaszám nő, legfeljebb ötig | ![Magas terhelés](screenshots/f8.png) |
+| 9 | HPA leskálázása | A replikaszám visszaáll kettőre | ![HPA leskálázása](screenshots/f9.png) |
 | 10 | Python Pod törlése | Új Pod jön létre | |
 | 11 | NGINX Pod törlése | Új Pod jön létre | |
 | 12 | ConfigMap frissítése | Az új konfiguráció érvényesül | |
