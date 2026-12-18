@@ -47,8 +47,8 @@ A backend kezdetben két replikával fut, amelyek számát a Horizontal Pod Auto
 | Beállítás | Érték |
 | --- | --- |
 | Kubernetes-névtér | saxhsh |
-| Backend Service portja (RandomPort-1) | [TODO] |
-| Frontend NodePort (RandomPort-2) | [TODO] |
+| Backend Service portja (RandomPort-1) | 8081 |
+| Frontend NodePort (RandomPort-2) | 32011 |
 | Backend konténerportja | 5000 |
 | NGINX konténerportja | 80 |
 | Helm release neve | `webapp` |

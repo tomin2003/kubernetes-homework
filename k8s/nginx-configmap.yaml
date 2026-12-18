@@ -1,0 +1,41 @@
+apiVersion: v1
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="hu">
+    <head>
+        <meta charset="UTF-8">
+        <title>Kubernetes házi feladat</title>
+    </head>
+    <body>
+        <h1>Kubernetes házi feladat - SAXHSH</h1>
+
+        <ul>
+            <li><a href="/api/message">Üzenet</a></li>
+            <li><a href="/api/info">Backend információk</a></li>
+            <li><a href="/api/compute?seconds=5">Prímszámítás</a></li>
+        </ul>
+    </body>
+    </html>
+  nginx.conf: |
+    server {
+        listen 80;
+
+        location / {
+            root /usr/share/nginx/html;
+            index index.html;
+        }
+
+        location /api/ {
+            proxy_pass http://python-backend:8081;
+        }
+
+        location = /health {
+            proxy_pass http://python-backend:8081;
+        }
+    }
+kind: ConfigMap
+metadata:
+  creationTimestamp: null
+  name: nginx-config
+  namespace: saxhsh
