@@ -244,6 +244,7 @@ A Python backend, mert ott fut a CPU-intenzív számítás. A terhelésgeneráto
 ## 7. Horizontal Pod Autoscaling (HPA)
 
 A `python-hpa` erőforrás az `autoscaling/v2` API-t használja, és a `python-backend` Deploymentet szabályozza.
+A 100% feletti HPA-kihasználtság nem hibás mérés: a százalékos érték a CPU requesthez viszonyított. A mért 378%-os kihasználtság a 100m CPU request mellett átlagosan 378m CPU-használatnak felel meg.
 
 - Minimális replica count: 2.
 - Maximális replica count: 5.
@@ -344,9 +345,9 @@ A helyreállítást követően a frontend ismét elérhetővé vált a NodePorto
 
 ### NGINX-konfiguráció frissítése
 
-A frontend HTML-oldala ConfigMap segítségével konfigur![NGINX ConfigMap frissítése](screenshots/f12.png)álható, így módosításához nem kell új NGINX konténer imaget építeni.
+A frontend HTML-oldala ConfigMap segítségével konfigurálható, így módosításához nem kell új NGINX konténer imaget építeni.
 
-A kísérlet során módosítottam az `nginx/index.html` fájlban szereplő címsort, és egy új bekezdést helyeztem el az oldalon. Ezután újrageneráltam a ConfigMap YAML-manifesztjét.
+A kísérlet során módosítottam az `nginx/index.html` fájlban szereplő címsort, és egy új bekezdést helyeztem el az oldalon. Ezután újrageneráltam a ConfigMap yaml manifesztjét.
 
 ```bash
 kubectl create configmap nginx-config \
@@ -419,7 +420,7 @@ A részletes parancsok és mérési eredmények az 5. fejezetben, a HPA viselked
 
 ## 9. Helm
 
-A teljes alkalmazás erőforrásait a `helm/webapp/` könyvtárban található Helm chart foglalja össze. A release neve `webapp`, a chart neve a feladat szerint Neptun-kód + HW. A névtér egységesen a hallgató Neptun-kódja, nem külön `webapp` névtér.
+A teljes alkalmazás erőforrásait a `helm/webapp/` könyvtárban található Helm chart foglalja össze. A release neve `webapp`, a chart neve a saxhshHW. A Kubernetes-névtér saxhsh, nem külön `webapp` névtér.
 
 A `values.yaml` segítségével módosíthatók a konténer imagek, a replikaszámok, a Service-portok, az erőforrásigények és -korlátok, a HPA paraméterei, valamint a generált terhelés jellemzői.
 
@@ -483,7 +484,23 @@ curl http://10.254.2.85:32011/api/message
 curl http://10.254.2.85:32011/api/info
 ```
 
-<!-- TODO: A frissítés eredménye és képernyőképe. -->
+Az első frissítési kísérlet során mezőtulajdonlási konfliktus alakult ki a Helm és a HPA között a backend Deployment `.spec.replicas` mezőjén.
+
+A konfliktust a Deployment sablonjának módosításával oldottam fel:
+
+```yaml
+{{- if .Release.IsInstall }}
+replicas: {{ .Values.python.replicas }}
+{{- end }}
+```
+
+Ennek eredményeként a Helm csak a kezdeti telepítéskor határozza meg a replikaszámot, a későbbi skálázást pedig a HPA végzi.
+
+A módosítást követően a Helm-frissítés sikeres volt. A release negyedik revíziója `deployed` állapotba került, a Python backend régi Podjait az új verziójú Podok váltották fel, a terhelésgenerátor pedig leállt.
+
+Az `/api/message` és az `/api/info` végpontokon kapott válaszok igazolták, hogy az alkalmazás `2.0` verziója működik.
+
+![Helm frissítés](screenshots/f15.png)
 
 ### D. Eltávolítás
 
@@ -496,7 +513,11 @@ kubectl get all,configmap -n saxhsh
 
 Az eltávolítás során a Helm release által kezelt alkalmazáserőforrások törlődnek, a névtér azonban megmarad.
 
-<!-- TODO: Az eltávolítás eredménye és képernyőképe. -->
+Az eltávolítás sikeresen megtörtént. A backend Podok szabályos leállítását követően a Helm release és az általa kezelt alkalmazáserőforrások eltűntek.
+
+A `saxhsh` névtér aktív maradt, benne kizárólag a Kubernetes által automatikusan létrehozott `kube-root-ca.crt` ConfigMappel.
+
+![Helm eltávolítása](screenshots/f16.png)
 
 ### E. Újratelepítés
 
@@ -509,7 +530,13 @@ kubectl get pods,svc,hpa -n saxhsh
 curl http://10.254.2.85:32011/api/info
 ```
 
-<!-- TODO: Az újratelepítés eredménye. -->
+Az eltávolítást követően a `deploy.sh` szkript ismételt futtatásával sikeresen újratelepítettem az alkalmazást.
+
+A Helm release újra létrejött az alapértelmezett konfigurációval. Az alkalmazás működését az `/api/info` végpont elérésével ellenőriztem, amely ismét az `1.0` verziószámot adta vissza.
+
+A kísérlet igazolja, hogy az alkalmazás életciklusa teljes egészében kezelhető a Helm segítségével.
+
+![Helm újratelepítése](screenshots/reinstall.png)
 
 ## 10. Teszteredmények
 
@@ -529,10 +556,18 @@ curl http://10.254.2.85:32011/api/info
 | 12 | ConfigMap frissítése | Az új konfiguráció érvényesül | ![NGINX ConfigMap frissítése](screenshots/f12.png) |
 | 13 | Python image frissítése | Sikeres rolling update | ![Python alkalmazás gördülő frissítése](screenshots/f13.png) |
 | 14 | Helm install | Az alkalmazás erőforrásai létrejönnek | ![Helm telepítés](screenshots/f14.png) |
-| 15 | Helm upgrade | A konfigurációváltozás érvényesül | |
-| 16 | Helm uninstall | A release erőforrásai törlődnek | |
+| 15 | Helm upgrade | A konfigurációváltozás érvényesül | ![Helm frissítés](screenshots/f15.png) |
+| 16 | Helm uninstall | A release erőforrásai törlődnek | ![Helm eltávolítása](screenshots/f16.png) |
 
-<!-- TODO: kitölteni a tényleges eredményekkel és a screenshots/ könyvtár képeivel. -->
+## Összegzés
+
+A házi feladat során egy Python backendből, NGINX frontendből és konfigurálható terhelésgenerátorból álló alkalmazást valósítottam meg és telepítettem Kubernetes-környezetben.
+
+A kísérletek során ellenőriztem az alkalmazás működését, a terheléselosztást, az erőforrás-kezelést, az automatikus skálázást, a Podok automatikus újralétrehozását és az alkalmazás gördülő frissítését.
+
+Az alkalmazás teljes életciklusa Helm segítségével is kezelhető. A telepítést, frissítést, eltávolítást és újratelepítést a rendelkezésre álló Kubernetes-klaszteren teszteltem.
+
+A mérési és tesztelési eredményeket a dokumentációban szereplő képernyőképek támasztják alá.
 
 ## 11. AI Disclaimer
 

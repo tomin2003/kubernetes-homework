@@ -33,7 +33,7 @@ A chart paraméterei a `values.yaml` fájlban módosíthatók.
 | --- | --- | --- |
 | `python.image.repository` | `ghcr.io/tomin2003/python-homework` | Python konténerkép |
 | `python.image.tag` | `1.0` | Konténerkép verziója |
-| `python.replicas` | 2 | Backend kezdeti replikaszáma |
+| `python.replicas` | 2 | Backend kezdeti replikaszáma, kizárólag telepítéskor |
 | `python.service.port` | 8081 | Backend Service portja |
 | `hpa.minReplicas` | 2 | Minimális replikaszám |
 | `hpa.maxReplicas` | 5 | Maximális replikaszám |
@@ -46,6 +46,8 @@ A chart paraméterei a `values.yaml` fájlban módosíthatók.
 | `loadGenerator.config.requestInterval` | 1 | Kérések közötti várakozás (s) |
 | `loadGenerator.config.computeDuration` | 5 | Számítás időtartama (s) |
 | `loadGenerator.config.concurrentRequests` | 3 | Párhuzamos kérések száma |
+
+A telepítést követően a backend replikaszámát a HPA kezeli.
 
 ## Erőforráskorlátok
 
