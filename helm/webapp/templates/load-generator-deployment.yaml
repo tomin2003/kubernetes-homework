@@ -2,9 +2,9 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: python-load-generator
-  namespace: saxhsh
+  namespace: {{ .Release.Namespace }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.loadGenerator.replicas }}
   selector:
     matchLabels:
       app: python-load-generator
@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: python-load-generator
-          image: ghcr.io/tomin2003/python-homework:1.0
+          image: "{{ .Values.python.image.repository }}:{{ .Values.python.image.tag }}"
           env:
             - name: APP_MODE
               value: "load-generator"
@@ -23,9 +23,4 @@ spec:
             - configMapRef:
                 name: load-generator-config
           resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 200m
-              memory: 128Mi
+            {{- toYaml .Values.loadGenerator.resources | nindent 12 }}

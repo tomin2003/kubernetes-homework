@@ -2,9 +2,9 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: load-generator-config
-  namespace: saxhsh
+  namespace: {{ .Release.Namespace }}
 data:
-  BACKEND_URL: "http://python-backend:8081"
-  REQUEST_INTERVAL: "1"
-  COMPUTE_DURATION: "5"
-  CONCURRENT_REQUESTS: "3"
+  BACKEND_URL: "http://python-backend:{{ .Values.python.service.port }}"
+  REQUEST_INTERVAL: {{ .Values.loadGenerator.config.requestInterval | quote }}
+  COMPUTE_DURATION: {{ .Values.loadGenerator.config.computeDuration | quote }}
+  CONCURRENT_REQUESTS: {{ .Values.loadGenerator.config.concurrentRequests | quote }}
