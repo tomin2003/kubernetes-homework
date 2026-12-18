@@ -106,7 +106,6 @@ A backend rendelkezik readiness és liveness probe-bal, mindkettő a `/health` v
 A már létező saxhsh névtérben a telepítés a repository gyökeréből:
 
 ```bash
-export NS="saxhsh"
 kubectl apply -f k8s/ -n "saxhsh"
 kubectl get all -n "saxhsh"
 ```
